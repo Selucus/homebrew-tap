@@ -10,8 +10,8 @@
 class Groundcontrol < Formula
   desc "Manage local dev servers: stable ports, nice localhost URLs, dashboard, MCP"
   homepage "https://github.com/Selucus/groundcontrol"
-  url "https://registry.npmjs.org/@selucus/groundcontrol/-/groundcontrol-0.1.0.tgz"
-  sha256 "9237e2d2795355b9166d955e6b1a8d322bde19be272dca3ef0865f211c10124a"
+  url "https://registry.npmjs.org/@selucus/groundcontrol/-/groundcontrol-0.1.1.tgz"
+  sha256 "4bcdef5abe71d86e03e62d705a1b581b20062f8470da5fde489b39adf36adf8f"
   license "MIT"
 
   depends_on "caddy"
