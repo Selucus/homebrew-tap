@@ -20,6 +20,13 @@ class Groundcontrol < Formula
   def install
     system "npm", "install", *std_npm_args
     bin.install_symlink libexec.glob("bin/*")
+
+    # better-sqlite3 ships prebuilt binaries for every platform; keep only this one's
+    # (brew audit rejects binaries for other architectures).
+    os = OS.kernel_name.downcase
+    arch = Hardware::CPU.intel? ? "x64" : Hardware::CPU.arch.to_s
+    prebuilds = libexec/"lib/node_modules/@selucus/groundcontrol/node_modules/better-sqlite3/prebuilds"
+    prebuilds.glob("*.node").each { |f| rm(f) if f.basename.to_s != "#{os}-#{arch}.node" }
   end
 
   def caveats
