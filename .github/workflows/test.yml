@@ -1,0 +1,71 @@
+name: Test
+
+# Install every formula on a clean macOS runner, exactly as a user would
+# (`brew install selucus/tap/groundcontrol`), then run its test block and brew audit.
+# Weekly as well, so a new Node or Caddy release that breaks the install shows up here first.
+
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: "17 6 * * 1" # Mondays 06:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  HOMEBREW_NO_AUTO_UPDATE: "1"
+  HOMEBREW_NO_INSTALL_CLEANUP: "1"
+  HOMEBREW_NO_ENV_HINTS: "1"
+
+jobs:
+  groundcontrol:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      # Point selucus/tap at this checkout (the commit under test) instead of cloning
+      # the default branch from GitHub. Same as `brew tap selucus/tap "$GITHUB_WORKSPACE"`,
+      # but it works for pull-request merge commits (detached HEAD) too.
+      - name: Tap this checkout as selucus/tap
+        run: |
+          brew update
+          tap="$(brew --repository)/Library/Taps/selucus/homebrew-tap"
+          mkdir -p "$(dirname "$tap")"
+          rm -rf "$tap"
+          ln -s "$GITHUB_WORKSPACE" "$tap"
+          brew tap-info selucus/tap
+
+      - name: brew install
+        run: brew install --formula selucus/tap/groundcontrol
+
+      - name: brew test
+        run: brew test --verbose selucus/tap/groundcontrol
+
+      - name: Run the installed commands
+        env:
+          GROUNDCONTROL_CONFIG_DIR: ${{ runner.temp }}/gc-config
+          GROUNDCONTROL_STATE_DIR: ${{ runner.temp }}/gc-state
+        run: |
+          set -euo pipefail
+          command -v gctl groundcontrol groundcontrol-mcp
+          gctl --version
+          groundcontrol --version
+          # better-sqlite3 (native) loads under Homebrew's node.
+          "$(brew --prefix node)/bin/node" -e 'const D = require(process.argv[1]); new D(":memory:").prepare("select 1").get(); console.log("better-sqlite3 loads")' \
+            "$(brew --prefix groundcontrol)/libexec/lib/node_modules/@selucus/groundcontrol/node_modules/better-sqlite3"
+          # The MCP server answers initialize + tools/list over stdio (it needs a token file, not core).
+          mkdir -p "$GROUNDCONTROL_CONFIG_DIR" && echo ci-token > "$GROUNDCONTROL_CONFIG_DIR/token"
+          {
+            printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"tap-ci","version":"0"}}}'
+            printf '%s\n' '{"jsonrpc":"2.0","method":"notifications/initialized"}'
+            printf '%s\n' '{"jsonrpc":"2.0","id":2,"method":"tools/list"}'
+            sleep 3
+          } | groundcontrol-mcp > mcp.out
+          tools=$(grep '"id":2' mcp.out | grep -o '"name":"[a-z_]*"' | wc -l)
+          echo "groundcontrol-mcp tools/list: $tools tools"
+          [ "$tools" -gt 0 ]
+
+      - name: brew audit
+        run: brew audit --strict --online selucus/tap/groundcontrol
